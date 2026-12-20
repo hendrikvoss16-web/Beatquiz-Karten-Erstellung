@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Beat Quiz – Deutschrap Faltkarten</title>
+  <!-- Tailwind CSS für modernes, responsives UI -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- qrcodejs CDN für echte, sofort scannbare QR-Codes -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    /* Inter Schriftart für klare Lesbarkeit */
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #111116;
+      color: #f5f5f5;
+      min-height: 100vh;
+    }
+
+    /* Goldener Button-Verlauf im Beat Quiz Silvester-Stil */
+    .btn-gold {
+      background: linear-gradient(135deg, #fbe3a1 0%, #f5d07a 45%, #d4a843 100%);
+      color: #14110b;
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+    .btn-gold:hover {
+      filter: brightness(1.06);
+    }
+    .btn-gold:active {
+      transform: scale(0.97);
+    }
+
+    /* Faltkarte: Links Vorderseite (QR), rechts Rückseite (Lösung) */
+    .fold-card {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: #ffffff;
+      color: #111111;
+      border: 1.5px dashed #777777;
+      border-radius: 6px;
+      height: 50mm;
+      overflow: hidden;
+      break-inside: avoid;
+      page-break-inside: avoid;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    .card-half {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 12px;
+      text-align: center;
+      position: relative;
+    }
+
+    .card-front {
+      border-right: 1.5px dashed #999999;
+      background: #ffffff;
+    }
+
+    .card-back {
+      background: #faf7ef;
+    }
+
+    .qr-box {
+      width: 108px;
+      height: 108px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 8px;
+    }
+
+    .qr-box img,
+    .qr-box canvas {
+      width: 108px !important;
+      height: 108px !important;
+    }
+
+    /* Druckregeln für sauberes A4-Hochformat */
+    @page {
+      size: A4 portrait;
+      margin: 10mm;
+    }
+
+    @media print {
+      body {
+        background: #ffffff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      #cards-grid {
+        max-width: none !important;
+        width: 100% !important;
+        gap: 6mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+
+      .fold-card {
+        box-shadow: none !important;
+        border-color: #555555 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .card-back {
+        background: #faf7ef !important;
+      }
+
+      .delete-card-btn {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="p-4 sm:p-6">
+
+  <!-- Obere Toolbar (wird beim Drucken ausgeblendet) -->
+  <header class="no-print max-w-[210mm] mx-auto mb-6 rounded-2xl bg-[#1c1a24] border border-[#f5d07a]/35 p-5 shadow-2xl">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <span class="text-lg">✨</span>
+          <h1 class="text-xl sm:text-2xl font-extrabold text-[#f5d07a] tracking-tight">
+            Beat Quiz – Deutschrap Faltkarten
+          </h1>
+          <span id="song-count-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#f5d07a]/15 text-[#f5d07a] border border-[#f5d07a]/30">
+            15 Songs
+          </span>
+        </div>
+        <p class="text-sm text-[#b8b3c2]">
+          Entlang der gestrichelten Linien ausschneiden, in der Mitte falten und zukleben.
+        </p>
+      </div>
+      <button
+        type="button"
+        onclick="window.print()"
+        class="btn-gold rounded-xl px-5 py-3 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg shrink-0 cursor-pointer"
+      >
+        <span>🖨️</span>
+        <span>Jetzt drucken / PDF</span>
+      </button>
+    </div>
+
+    <!-- Optionales Formular zum Live-Hinzufügen eigener Songs -->
+    <form id="add-song-form" class="mt-4 pt-4 border-t border-[#f5d07a]/20 flex flex-col sm:flex-row gap-2.5">
+      <input
+        id="input-artist"
+        type="text"
+        placeholder="Interpret (z. B. Luciano)"
+        required
+        class="flex-1 min-w-0 rounded-xl bg-[#111116] border border-[#f5d07a]/25 px-3.5 py-2.5 text-sm text-white placeholder-[#7a7585] focus:outline-none focus:border-[#f5d07a]"
+      />
+      <input
+        id="input-title"
+        type="text"
+        placeholder="Songtitel (z. B. Bamba)"
+        required
+        class="flex-1 min-w-0 rounded-xl bg-[#111116] border border-[#f5d07a]/25 px-3.5 py-2.5 text-sm text-white placeholder-[#7a7585] focus:outline-none focus:border-[#f5d07a]"
+      />
+      <button
+        type="submit"
+        class="rounded-xl px-4 py-2.5 text-sm font-bold bg-[#f5d07a]/15 text-[#f5d07a] border border-[#f5d07a]/40 hover:bg-[#f5d07a]/25 transition shrink-0 cursor-pointer"
+      >
+        + Karte hinzufügen
+      </button>
+    </form>
+
+    <!-- Dezente Rückmeldung bei Aktionen -->
+    <p id="status-msg" class="text-xs text-[#10b981] mt-2 hidden"></p>
+  </header>
+
+  <!-- Container für alle A4-freundlichen Faltkarten -->
+  <main id="cards-grid" class="max-w-[210mm] mx-auto flex flex-col gap-3"></main>
+
+  <script>
+    // Vorgefertigte 15 partytaugliche Deutschrap-Songs (inkl. Pashanim – Mittelmeer)
+    const songs = [
+      { artist: "Sido", title: "Flügel" },
+      { artist: "Sido & Montez", title: "PUZZLETEIL" },
+      { artist: "Pashanim", title: "Augenblick" },
+      { artist: "Pashanim", title: "Mittelmeer" },
+      { artist: "Sampagne", title: "365" },
+      { artist: "Jazeek", title: "AKON" },
+      { artist: "Symba", title: "Mama (Remix)" },
+      { artist: "Ufo361 & 10am", title: "TAKE ME HOME" },
+      { artist: "Ski Aggu & Ericson", title: "Verschwommen" },
+      { artist: "Peter Fox", title: "Haus am See" },
+      { artist: "Sido feat. Andreas Bourani", title: "Astronaut" },
+      { artist: "Cro", title: "Traum" },
+      { artist: "Marteria", title: "Kids (2 Finger an den Kopf)" },
+      { artist: "Fettes Brot", title: "Jein" },
+      { artist: "Die Fantastischen Vier", title: "Die da!?!" }
+    ];
+
+    const grid = document.getElementById("cards-grid");
+    const badge = document.getElementById("song-count-badge");
+    const statusMsg = document.getElementById("status-msg");
+
+    /**
+     * Erzeugt einen sicheren HTML-String gegen XSS.
+     */
+    function escapeHtml(text) {
+      return String(text).replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      })[char]);
+    }
+
+    /**
+     * Zeigt eine kurze, freundliche Rückmeldung in der Toolbar an.
+     */
+    function showStatus(text) {
+      statusMsg.textContent = text;
+      statusMsg.classList.remove("hidden");
+      clearTimeout(showStatus._timer);
+      showStatus._timer = setTimeout(() => {
+        statusMsg.classList.add("hidden");
+      }, 2600);
+    }
+
+    /**
+     * Rendert alle Faltkarten inklusive echter QR-Codes neu.
+     */
+    function renderCards() {
+      grid.innerHTML = "";
+      badge.textContent = `${songs.length} ${songs.length === 1 ? "Song" : "Songs"}`;
+
+      songs.forEach((song, index) => {
+        const cardNum = "#" + String(index + 1).padStart(2, "0");
+        const qrId = `qr-code-${index}`;
+        const qrPayload = `${song.artist} - ${song.title}`;
+
+        const card = document.createElement("article");
+        card.className = "fold-card";
+
+        card.innerHTML = `
+          <!-- Vorderseite mit echtem QR-Code -->
+          <div class="card-half card-front">
+            <span class="absolute top-1.5 left-2 text-[10px] font-extrabold uppercase tracking-wider text-[#8a6a1f]">
+              Beat Quiz
+            </span>
+            <span class="absolute top-1.5 right-2 text-[10px] font-bold text-[#777777]">
+              ${cardNum}
+            </span>
+            <div id="${qrId}" class="qr-box"></div>
+            <div class="text-[10.5px] text-[#555555] mt-1 font-medium">
+              Scannen für 30s-Hörprobe
+            </div>
+          </div>
+
+          <!-- Rückseite mit Lösung -->
+          <div class="card-half card-back">
+            <span class="absolute top-1.5 left-2 text-[10px] font-extrabold uppercase tracking-wider text-[#8a6a1f]">
+              Lösung
+            </span>
+            <span class="absolute top-1.5 right-2 text-[10px] font-bold text-[#777777] flex items-center gap-1.5">
+              ${cardNum}
+              <button
+                type="button"
+                onclick="removeSong(${index})"
+                title="Karte entfernen"
+                class="delete-card-btn no-print text-[#999999] hover:text-red-600 transition cursor-pointer font-bold text-xs leading-none"
+              >✕</button>
+            </span>
+            <p class="text-sm font-semibold text-[#444444] mb-1 leading-tight">
+              ${escapeHtml(song.artist)}
+            </p>
+            <p class="text-lg font-black text-[#111111] leading-snug">
+              ${escapeHtml(song.title)}
+            </p>
+            <span class="absolute bottom-1.5 text-[10px] text-[#777777]">
+              ← hier falten &amp; zukleben
+            </span>
+          </div>
+        `;
+
+        grid.appendChild(card);
+
+        // Echten QR-Code generieren
+        try {
+          new QRCode(document.getElementById(qrId), {
+            text: qrPayload,
+            width: 108,
+            height: 108,
+            colorDark: "#000000",
+            colorLight: "#ffffff",
+            correctLevel: QRCode.CorrectLevel.M
+          });
+        } catch (err) {
+          console.error("QR-Code Fehler für:", qrPayload, err);
+        }
+      });
+    }
+
+    /**
+     * Entfernt eine einzelne Karte per Klick auf das kleine ✕.
+     */
+    function removeSong(index) {
+      songs.splice(index, 1);
+      renderCards();
+      showStatus("Karte entfernt.");
+    }
+
+    // Event-Listener für das Hinzufügen eigener Songs
+    document.getElementById("add-song-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const artistInput = document.getElementById("input-artist");
+      const titleInput = document.getElementById("input-title");
+
+      const artist = artistInput.value.trim();
+      const title = titleInput.value.trim();
+      if (!artist || !title) return;
+
+      songs.push({ artist, title });
+      artistInput.value = "";
+      titleInput.value = "";
+      renderCards();
+      showStatus(`„${artist} – ${title}“ wurde als Karte #${String(songs.length).padStart(2, "0")} hinzugefügt!`);
+
+      // Sanft zur neu erstellten Karte scrollen
+      grid.lastElementChild?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+
+    // Initiales Rendern beim Laden
+    renderCards();
+  </script>
+</body>
+</html>
